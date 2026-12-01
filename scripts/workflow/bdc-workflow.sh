@@ -415,7 +415,14 @@ fi
 # Overridable rather than hard-coded: DM_MAP_OUTPUT_TYPE is a space-separated
 # list whose first value is the primary format, so "tsv jsonl" keeps hv_dataqc
 # working and emits jsonl alongside it. Do not drop tsv from the list.
-DM_MAP_OUTPUT_TYPE="${DM_MAP_OUTPUT_TYPE:-tsv}"
+#
+# Dev mode also emits jsonl: output validation needs structured records and
+# skips every entity when tsv is the only format.
+if [ "${BDC_PULL_LATEST:-false}" = "true" ]; then
+  DM_MAP_OUTPUT_TYPE="${DM_MAP_OUTPUT_TYPE:-tsv jsonl}"
+else
+  DM_MAP_OUTPUT_TYPE="${DM_MAP_OUTPUT_TYPE:-tsv}"
+fi
 
 make -j "$MAKE_JOBS" pipeline \
   -C "$WORKING_DIR" \

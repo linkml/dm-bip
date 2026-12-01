@@ -149,6 +149,11 @@ def issue_key(result: Any) -> tuple[str, str, str]:
 
     if slot_path is None:
         return ("<unknown>", "unknown", str(result.message))
+    if constraint == "required":
+        # The validator value lists every required slot; count by the one that is missing.
+        missing = re.match(r"'(.+?)' is a required property", str(result.message))
+        if missing:
+            expected = missing.group(1)
     return (normalize_slot_path(str(slot_path)), str(constraint), str(expected))
 
 
@@ -310,8 +315,8 @@ def _emit(body: str, report_path: Path | None) -> None:
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(body)
         print(f"Output validation report written to {report_path}")
-    else:
-        print(body)
+    # Always echo the report: it is aggregated, and the run log is where operators look.
+    print(body)
 
 
 def main(argv: list[str] | None = None) -> int:
