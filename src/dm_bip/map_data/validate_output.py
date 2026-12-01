@@ -18,7 +18,9 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -52,7 +54,6 @@ class EntityReport:
 
     entity: str
     path: Path
-    total_records: int = 0
     checked_records: int = 0
     invalid_records: int = 0
     issues: dict[tuple[str, str, str], Issue] = field(default_factory=dict)
@@ -62,6 +63,29 @@ class EntityReport:
     def is_clean(self) -> bool:
         """True when records were actually checked and all of them conformed."""
         return self.checked_records > 0 and self.invalid_records == 0 and not self.skipped_reason
+
+
+def iter_jsonl_records(path: Path) -> Iterator[dict[str, Any]]:
+    """
+    Yield records from a JSONL file one line at a time.
+
+    Real mapped output can run to gigabytes per entity, so the file is never held
+    in memory and a caller that stops early stops reading.
+
+    Args:
+        path: Mapped output file (``.jsonl``).
+
+    Yields:
+        One record dict per non-blank line.
+
+    """
+    with path.open() as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if isinstance(record, dict):
+                yield record
 
 
 def load_records(path: Path) -> list[dict[str, Any]]:
@@ -81,8 +105,7 @@ def load_records(path: Path) -> list[dict[str, Any]]:
 
     """
     if path.suffix == ".jsonl":
-        records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-        return [r for r in records if isinstance(r, dict)]
+        return list(iter_jsonl_records(path))
 
     if path.suffix == ".json":
         # A blank file is an empty document, not a parse error — same as yaml/jsonl.
@@ -149,6 +172,11 @@ def issue_key(result: Any) -> tuple[str, str, str]:
 
     if slot_path is None:
         return ("<unknown>", "unknown", str(result.message))
+    if constraint == "required":
+        # The validator value lists every required slot; count by the one that is missing.
+        missing = re.match(r"'(.+?)' is a required property", str(result.message))
+        if missing:
+            expected = missing.group(1)
     return (normalize_slot_path(str(slot_path)), str(constraint), str(expected))
 
 
@@ -175,19 +203,9 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
         report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, json, or jsonl)"
         return report
 
-    records = load_records(path)
-    if not records:
-        # An empty output file means the map step produced nothing for this entity.
-        # That is a failure signal, never a clean pass.
-        report.skipped_reason = "no records in output (map step produced an empty file)"
-        return report
-
-    report.total_records = len(records)
-    if limit > 0:
-        records = records[:limit]
-    report.checked_records = len(records)
-
-    for record in records:
+    records = iter_jsonl_records(path) if path.suffix == ".jsonl" else load_records(path)
+    for record in islice(records, limit if limit > 0 else None):
+        report.checked_records += 1
         results = list(validator.validate(record, target_class=entity).results)
         if not results:
             continue
@@ -202,10 +220,15 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
             if len(issue.examples) < MAX_EXAMPLES_PER_ISSUE:
                 issue.examples.append(str(result.message))
 
+    if not report.checked_records:
+        # An empty output file means the map step produced nothing for this entity.
+        # That is a failure signal, never a clean pass.
+        report.skipped_reason = "no records in output (map step produced an empty file)"
+
     return report
 
 
-def render_report(reports: list[EntityReport], target_schema: Path, limit: int) -> str:
+def render_report(reports: list[EntityReport], target_schema: Path, limit: int, examples: bool = True) -> str:
     """
     Render the aggregated findings as a plain-text report.
 
@@ -213,6 +236,8 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int) 
         reports: Per-entity validation outcomes.
         target_schema: Schema the output was validated against.
         limit: Per-entity record cap that was applied (``0`` means all).
+        examples: Include example messages under each finding. They can quote values
+            from the data, so leave them out of anything bound for a run log.
 
     Returns:
         The formatted report body.
@@ -259,7 +284,7 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int) 
         lines.append(f"{report.entity}  ({report.path})")
         for issue in sorted(report.issues.values(), key=lambda i: i.count, reverse=True):
             lines.append(f"    {issue.count:>7}x  {issue.slot_path}  [{issue.constraint}: expected {issue.expected}]")
-            for example in issue.examples:
+            for example in issue.examples if examples else []:
                 lines.append(f"             e.g. {example}")
         lines.append("")
 
@@ -304,14 +329,20 @@ def entity_output_path(mapped_dir: Path, entity: str, prefix: str = "", postfix:
     return mapped_dir / f"{'-'.join(parts)}.{fmt}"
 
 
-def _emit(body: str, report_path: Path | None) -> None:
-    """Write the report to ``report_path``, or to stdout when no path is given."""
-    if report_path:
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(body)
-        print(f"Output validation report written to {report_path}")
-    else:
+def _emit(body: str, report_path: Path | None, log_body: str | None = None) -> None:
+    """
+    Write the report to ``report_path``, or to stdout when no path is given.
+
+    With a report path, ``log_body`` (default: ``body``) is also echoed to stdout,
+    because the run log is where operators look and the file may be out of reach.
+    """
+    if not report_path:
         print(body)
+        return
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(body)
+    print(f"Output validation report written to {report_path}")
+    print(body if log_body is None else log_body)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -326,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prefix", default="", help="Mapped output filename prefix")
     parser.add_argument("--postfix", default="", help="Mapped output filename postfix")
     parser.add_argument("--format", default="yaml", help="Mapped output format suffix (default: yaml)")
-    parser.add_argument("--report", type=Path, help="Write the report here (default: stdout)")
+    parser.add_argument("--report", type=Path, help="Write the report here and echo it, minus examples, to stdout")
     parser.add_argument(
         "--limit",
         type=int,
@@ -363,7 +394,11 @@ def main(argv: list[str] | None = None) -> int:
             failed.skipped_reason = f"{type(exc).__name__}: {exc}"
             reports.append(failed)
 
-    _emit(render_report(reports, args.target_schema, args.limit), args.report)
+    _emit(
+        render_report(reports, args.target_schema, args.limit),
+        args.report,
+        log_body=render_report(reports, args.target_schema, args.limit, examples=False),
+    )
     return 0
 
 

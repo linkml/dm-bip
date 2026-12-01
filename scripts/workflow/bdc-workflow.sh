@@ -413,9 +413,11 @@ fi
 # tsv is required by the hv_dataqc fan-in step, which reads mapped output by
 # filename (Demography.tsv, Visit.tsv, ... -- see hv_dataqc/extract_harmonized).
 # Overridable rather than hard-coded: DM_MAP_OUTPUT_TYPE is a space-separated
-# list whose first value is the primary format, so "tsv jsonl" keeps hv_dataqc
-# working and emits jsonl alongside it. Do not drop tsv from the list.
-DM_MAP_OUTPUT_TYPE="${DM_MAP_OUTPUT_TYPE:-tsv}"
+# list whose first value is the primary format. Do not drop tsv from the list.
+#
+# jsonl is emitted alongside it because output validation needs structured
+# records and skips every entity when tsv is the only format.
+DM_MAP_OUTPUT_TYPE="${DM_MAP_OUTPUT_TYPE:-tsv jsonl}"
 
 make -j "$MAKE_JOBS" pipeline \
   -C "$WORKING_DIR" \
