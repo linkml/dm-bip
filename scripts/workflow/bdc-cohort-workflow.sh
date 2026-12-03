@@ -682,6 +682,30 @@ else
 fi
 
 #------------------------------------------------------------------------------
+# Mapped-output profile (advisory: never changes overall_status)
+#------------------------------------------------------------------------------
+# An aggregate-only, disclosure-controlled summary of the mapped output, pooled
+# across consent groups. See dm_bip/map_data/profile_output.py.
+PROFILE_JSON="${TOP}/profile/${SCHEMA,,}_profile.json"
+PROFILE_STATUS="SKIPPED"
+
+if [[ ${#MAPPED_DATA_DIRS[@]} -gt 0 ]]; then
+  echo
+  echo "================================================================"
+  echo "Profiling mapped output across ${#MAPPED_DATA_DIRS[@]} consent-group mapped-data dirs"
+  echo "================================================================"
+  if (cd "$(dirname "$0")/../.." && uv run python -m dm_bip.map_data.profile_output \
+        --mapped-dir "${MAPPED_DATA_DIRS[@]}" \
+        --study "$SCHEMA" \
+        --output "$PROFILE_JSON"); then
+    PROFILE_STATUS="PASS"
+  else
+    PROFILE_STATUS="FAIL"
+    echo "WARN: mapped-output profile failed; continuing." >&2
+  fi
+fi
+
+#------------------------------------------------------------------------------
 # Overall status + finalize manifest
 #------------------------------------------------------------------------------
 overall_status="PASS"
@@ -703,6 +727,9 @@ hv_dataqc:
   mapped_data_dirs_count: ${#MAPPED_DATA_DIRS[@]}
   report: "${TOP}/hv_dataqc/compare/${SCHEMA,,}_comparison_report.md"
   results_json: "${TOP}/hv_dataqc/compare/${SCHEMA,,}_comparison_results.json"
+profile:
+  status: ${PROFILE_STATUS}
+  json: "${PROFILE_JSON}"
 overall_status: ${overall_status}
 EOF
 
@@ -713,6 +740,7 @@ echo "  Top output:  ${TOP}"
 echo "  Status TSV:  ${STATUS_TSV}"
 echo "  Manifest:    ${MANIFEST}"
 echo "  hv_dataqc:   ${HV_DATAQC_STATUS}"
+echo "  Profile:     ${PROFILE_STATUS}"
 echo "================================================================"
 
 # The manifest and status TSV are finalized above, so this is the only place the

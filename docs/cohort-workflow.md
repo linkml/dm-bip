@@ -346,10 +346,45 @@ $HOME/DMC_COPDGene_<YYYYMMDD_HHMMSS>/
 │       ├── copdgene_comparison_report.md    # the QC report
 │       ├── copdgene_comparison_results.json
 │       └── manifest.json                    # inputs, git commits, step status
+├── profile/
+│   └── copdgene_profile.json                # aggregate-only profile of mapped output
 └── logs/
     ├── cohort-workflow.log                  # top-level driver log
     ├── COPDGene-c1/pipeline.log
     └── COPDGene-c2/pipeline.log
+```
+
+### Mapped-output profile
+
+`profile/<cohort>_profile.json` summarises the shape of the mapped output pooled
+across consent groups: per entity and concept, how many participants have it, how
+often each slot is filled, and how its values are distributed. It exists so
+consumers outside the enclave — synthetic data generation in particular — can
+match real harmonized data without access to it.
+
+Everything in it is aggregate and disclosure-controlled: values held by fewer than
+10 participants are folded into an `other` share, concepts with fewer than 10
+participants get no statistics of their own, counts are rounded to the nearest 10,
+numeric slots report no minimum or maximum, and identifiers report only a fill
+rate.
+
+Small groups are not silently lost. A rare concept or value is still *named* when
+it is coded (a CURIE or an enum value), under `rare_groups` or `rare`, so a
+consumer can represent it; rare concepts are also described together when their
+pooled size reaches 10 participants. Naming one discloses that between 1 and 9
+participants have it, and nothing more. Free text and identifiers are never named.
+
+These rules reduce disclosure risk but are not a formal guarantee — review a
+profile under the enclave's release policy before moving it.
+
+The step is advisory: a failure is recorded in `run_manifest.yaml` and does not
+change `overall_status`. To run it by hand:
+
+```bash
+uv run python -m dm_bip.map_data.profile_output \
+  --mapped-dir <consent-group>/mapped-data [<consent-group>/mapped-data ...] \
+  --study COPDGene \
+  --output profile/copdgene_profile.json
 ```
 
 ### While a consent group is running
