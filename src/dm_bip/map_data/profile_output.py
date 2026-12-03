@@ -127,7 +127,9 @@ def _round_count(count: int, round_to: int) -> int:
     return int(round(count / round_to) * round_to)
 
 
-def find_entity_files(mapped_dirs: list[Path], fmt: str | None = None) -> tuple[str, dict[str, list[Path]]]:
+def find_entity_files(
+    mapped_dirs: list[Path], fmt: str | None = None, prefix: str = "", postfix: str = ""
+) -> tuple[str, dict[str, list[Path]]]:
     """
     Locate mapped entity files, one list per entity across all directories.
 
@@ -135,6 +137,8 @@ def find_entity_files(mapped_dirs: list[Path], fmt: str | None = None) -> tuple[
         mapped_dirs: Directories holding mapped output, e.g. one per consent group.
         fmt: Format suffix to read. When omitted, the first of :data:`FORMATS` that
             any directory contains is used.
+        prefix: Filename prefix the map step put before the entity name, if any.
+        postfix: Filename postfix the map step put after the entity name, if any.
 
     Returns:
         The format read, and a mapping of entity name to its files.
@@ -144,7 +148,12 @@ def find_entity_files(mapped_dirs: list[Path], fmt: str | None = None) -> tuple[
         found: dict[str, list[Path]] = {}
         for mapped_dir in mapped_dirs:
             for path in sorted(mapped_dir.glob(f"*.{candidate}")):
-                found.setdefault(path.stem, []).append(path)
+                entity = path.stem
+                if prefix:
+                    entity = entity.removeprefix(f"{prefix}-")
+                if postfix:
+                    entity = entity.removesuffix(f"-{postfix}")
+                found.setdefault(entity, []).append(path)
         if found:
             return candidate, found
     return fmt or FORMATS[0], {}
@@ -479,6 +488,8 @@ def build_profile(
     fmt: str | None = None,
     min_cell: int = 10,
     round_to: int = 10,
+    prefix: str = "",
+    postfix: str = "",
 ) -> dict[str, Any]:
     """
     Profile every entity found in the mapped output.
@@ -489,12 +500,14 @@ def build_profile(
         fmt: Format suffix to read; detected when omitted.
         min_cell: Fewest participants a reported group or value may have.
         round_to: Counts are rounded to the nearest multiple of this.
+        prefix: Filename prefix before the entity name, if any.
+        postfix: Filename postfix after the entity name, if any.
 
     Returns:
         The profile document.
 
     """
-    fmt, files = find_entity_files(mapped_dirs, fmt)
+    fmt, files = find_entity_files(mapped_dirs, fmt, prefix, postfix)
     frames: dict[str, pd.DataFrame] = {}
     for entity, paths in files.items():
         frame = add_participant_key(load_entity(paths))
@@ -538,11 +551,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--study", required=True, help="Study name recorded in the profile")
     parser.add_argument("--output", required=True, type=Path, help="Profile JSON to write")
     parser.add_argument("--format", choices=FORMATS, help="Mapped output format (default: detect)")
+    parser.add_argument("--prefix", default="", help="Mapped output filename prefix")
+    parser.add_argument("--postfix", default="", help="Mapped output filename postfix")
     parser.add_argument("--min-cell", type=int, default=10, help="Fewest participants behind any reported value")
     parser.add_argument("--round-to", type=int, default=10, help="Round counts to the nearest multiple of this")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
-    profile = build_profile(args.mapped_dir, args.study, args.format, args.min_cell, args.round_to)
+    profile = build_profile(
+        args.mapped_dir, args.study, args.format, args.min_cell, args.round_to, args.prefix, args.postfix
+    )
     if not profile["entities"]:
         print(f"No mapped entity files found in: {', '.join(str(d) for d in args.mapped_dir)}", file=sys.stderr)
         return 1

@@ -221,3 +221,12 @@ def test_main_writes_profile_and_fails_on_empty_input(mapped_dir, tmp_path_facto
 
     empty = tmp_path_factory.mktemp("empty")
     assert main(["--mapped-dir", str(empty), "--study", "TEST", "--output", str(out)]) == 1
+
+
+def test_prefix_and_postfix_are_stripped_from_entity_names(mapped_dir):
+    """Entity names are recovered from files the map step named with a prefix and postfix."""
+    for path in list(mapped_dir.glob("*.yaml")):
+        path.rename(path.with_name(f"SYNTH-{path.stem}--data.yaml"))
+    profile = build_profile([mapped_dir], "TEST", prefix="SYNTH", postfix="-data")
+    assert "Condition" in profile["entities"]
+    assert profile["entities"]["Visit"]["group_by"] == "name"
