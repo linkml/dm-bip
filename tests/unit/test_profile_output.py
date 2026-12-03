@@ -88,7 +88,7 @@ def test_rare_groups_are_described_together_when_large_enough():
             "condition_status": ["PRESENT"] * 60,
         }
     )
-    profile = profile_entity(frame, 60, MIN_CELL, 10)
+    profile = profile_entity(frame, 60, MIN_CELL, 10, "condition_concept")
     assert profile["groups_suppressed"] == 3
     assert profile["rare_groups"]["keys"] == ["MONDO:2", "MONDO:3"]
     assert profile["rare_groups"]["pooled"]["slots"]["condition_status"]["values"] == {"PRESENT": 1.0}
@@ -120,7 +120,17 @@ def test_nested_objects_are_profiled_as_their_own_entity(mapped_dir):
     group = entities["MeasurementObservationSet.observations"]["groups"]["OMOP:4152194"]
     assert group["slots"]["value_quantity__unit"]["values"] == {"mm[Hg]": 1.0}
     assert group["slots"]["associated_visit__name"]["values"] == {"EXAM 1": 1.0}
-    assert entities["MeasurementObservationSet"]["groups"][ALL_RECORDS]["slots"]["observations"]["fill"] == 1.0
+    parent = entities["MeasurementObservationSet"]["groups"][ALL_RECORDS]["slots"]
+    assert parent["observations"]["fill"] == 1.0
+    assert parent["observations__groups"]["values"] == {"OMOP:4152194": 1.0}
+
+
+def test_visits_are_grouped_by_name(mapped_dir):
+    """Each visit is profiled on its own, so attendance and age are known per visit."""
+    visit = build_profile([mapped_dir], "TEST")["entities"]["Visit"]
+    assert visit["group_by"] == "name"
+    assert visit["groups"]["EXAM 1"]["participant_fraction"] == 1.0
+    assert visit["groups"]["EXAM 1"]["slots"]["age_at_visit_start"]["kind"] == "numeric"
 
 
 def test_identifiers_are_never_emitted(mapped_dir):
@@ -179,7 +189,7 @@ def test_multivalued_slot_counts_each_value():
 def test_small_entity_is_suppressed():
     """An entity with too few participants reports only that it exists and which slots it has."""
     frame = pd.DataFrame({PID: ["a", "b", "c"], "condition_concept": ["X", "X", "X"]})
-    profile = profile_entity(frame, 100, MIN_CELL, 10)
+    profile = profile_entity(frame, 100, MIN_CELL, 10, "condition_concept")
     assert profile["suppressed"] is True
     assert profile["groups"] == {}
     assert profile["n_records"] is None

@@ -55,6 +55,10 @@ SEP = "__"
 # The slot that says what a record is about. Records are grouped on the first one present.
 GROUP_SLOTS = ("observation_type", "condition_concept", "procedure_concept", "drug_concept")
 
+# Entities grouped on something other than a concept. Visits are grouped by name so
+# attendance and age are known per visit rather than blurred across all of them.
+ENTITY_GROUP_SLOTS = {"Visit": "name"}
+
 # Visit attributes joined onto every record that references a visit.
 VISIT_SLOTS = ("name", "visit_category", "age_at_visit_start")
 
@@ -196,6 +200,25 @@ def add_participant_key(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
+def group_slot(entity: str, frame: pd.DataFrame) -> str | None:
+    """
+    Choose the slot an entity's records are grouped on.
+
+    Args:
+        entity: Entity name.
+        frame: The entity's records.
+
+    Returns:
+        The entity's own grouping slot if it has one, otherwise the first concept slot
+        present, otherwise ``None``.
+
+    """
+    override = ENTITY_GROUP_SLOTS.get(entity)
+    if override in frame.columns:
+        return override
+    return next((slot for slot in GROUP_SLOTS if slot in frame.columns), None)
+
+
 def split_children(entity: str, frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
     """
     Pull lists of nested objects out into their own frames.
@@ -226,7 +249,19 @@ def split_children(entity: str, frame: pd.DataFrame) -> tuple[pd.DataFrame, dict
                     records.append(record)
         frame = frame.copy()
         frame[column] = values.map(lambda v: len(v) if isinstance(v, list) else None)
-        children[f"{entity}.{column}"] = pd.json_normalize(records, sep=SEP)
+        child = pd.json_normalize(records, sep=SEP)
+        children[f"{entity}.{column}"] = child
+        # Which kinds of object travel together (systolic with diastolic) is lost once
+        # they are profiled separately, so record each list's combination on the parent.
+        slot = group_slot(f"{entity}.{column}", child)
+        if slot:
+            frame[f"{column}{SEP}groups"] = values.map(
+                lambda v, slot=slot: (
+                    "|".join(sorted(str(item.get(slot)) for item in v if isinstance(item, dict)))
+                    if isinstance(v, list)
+                    else None
+                )
+            )
     return frame, children
 
 
@@ -372,12 +407,15 @@ def profile_group(frame: pd.DataFrame, n_study_participants: int, min_cell: int,
     }
 
 
-def profile_entity(frame: pd.DataFrame, n_study_participants: int, min_cell: int, round_to: int) -> dict[str, Any]:
+def profile_entity(
+    frame: pd.DataFrame, n_study_participants: int, min_cell: int, round_to: int, group_by: str | None = None
+) -> dict[str, Any]:
     """
     Profile an entity, grouped by its concept slot when it has one.
 
     Args:
         frame: The entity's records, with a :data:`PID` column.
+        group_by: Slot to group records on; ``None`` profiles them as one group.
         n_study_participants: Participants in the whole study.
         min_cell: Fewest participants a reported group or value may have.
         round_to: Counts are rounded to the nearest multiple of this.
@@ -391,7 +429,7 @@ def profile_entity(frame: pd.DataFrame, n_study_participants: int, min_cell: int
     profile: dict[str, Any] = {
         "n_records": _round_count(len(frame), round_to),
         "n_participants": _round_count(n_participants, round_to),
-        "group_by": next((slot for slot in GROUP_SLOTS if slot in frame.columns), None),
+        "group_by": group_by,
         "groups_suppressed": 0,
         "groups": {},
     }
@@ -480,7 +518,9 @@ def build_profile(
         "disclosure": {"min_cell": min_cell, "round_to": round_to},
         "n_participants": _round_count(n_study_participants, round_to),
         "entities": {
-            entity: profile_entity(join_visits(frame, visits), n_study_participants, min_cell, round_to)
+            entity: profile_entity(
+                join_visits(frame, visits), n_study_participants, min_cell, round_to, group_slot(entity, frame)
+            )
             for entity, frame in sorted(frames.items())
         },
     }
