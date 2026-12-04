@@ -1,13 +1,15 @@
 """
-Validate mapped output against the target schema and write an advisory report.
+Validate mapped output against the target schema and write a report.
 
 The map step hands ``linkml-map`` a ``--target-schema``, but that schema only shapes
 the transformation — nothing downstream asserts that the emitted records actually
 conform to it. This module closes that gap by validating the mapped output and
 summarizing what it finds.
 
-The report is advisory: this module always exits 0, so a failing report never breaks
-a pipeline run. Findings are aggregated by (entity, slot path, constraint) rather than
+With ``--strict`` a record that does not conform, or an entity file that could not be
+validated at all, makes this module exit 1 after the report is written, which fails
+the pipeline run. Without it the report is advisory and the exit code is always 0.
+Findings are aggregated by (entity, slot path, constraint) rather than
 listed per record, because a single systematic mismatch can affect every row and a
 per-record dump would be unreadable at real data volumes.
 """
@@ -18,7 +20,9 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -52,16 +56,40 @@ class EntityReport:
 
     entity: str
     path: Path
-    total_records: int = 0
     checked_records: int = 0
     invalid_records: int = 0
     issues: dict[tuple[str, str, str], Issue] = field(default_factory=dict)
     skipped_reason: str = ""
+    # Set when the file exists but could not be validated (unreadable, unsupported format).
+    unvalidated: bool = False
 
     @property
     def is_clean(self) -> bool:
         """True when records were actually checked and all of them conformed."""
         return self.checked_records > 0 and self.invalid_records == 0 and not self.skipped_reason
+
+
+def iter_jsonl_records(path: Path) -> Iterator[dict[str, Any]]:
+    """
+    Yield records from a JSONL file one line at a time.
+
+    Real mapped output can run to gigabytes per entity, so the file is never held
+    in memory and a caller that stops early stops reading.
+
+    Args:
+        path: Mapped output file (``.jsonl``).
+
+    Yields:
+        One record dict per non-blank line.
+
+    """
+    with path.open() as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if isinstance(record, dict):
+                yield record
 
 
 def load_records(path: Path) -> list[dict[str, Any]]:
@@ -81,8 +109,7 @@ def load_records(path: Path) -> list[dict[str, Any]]:
 
     """
     if path.suffix == ".jsonl":
-        records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-        return [r for r in records if isinstance(r, dict)]
+        return list(iter_jsonl_records(path))
 
     if path.suffix == ".json":
         # A blank file is an empty document, not a parse error — same as yaml/jsonl.
@@ -177,22 +204,13 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
         report.skipped_reason = "file not found"
         return report
     if path.suffix not in STRUCTURED_SUFFIXES:
-        report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, json, or jsonl)"
+        report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, yml, json, or jsonl)"
+        report.unvalidated = True
         return report
 
-    records = load_records(path)
-    if not records:
-        # An empty output file means the map step produced nothing for this entity.
-        # That is a failure signal, never a clean pass.
-        report.skipped_reason = "no records in output (map step produced an empty file)"
-        return report
-
-    report.total_records = len(records)
-    if limit > 0:
-        records = records[:limit]
-    report.checked_records = len(records)
-
-    for record in records:
+    records = iter_jsonl_records(path) if path.suffix == ".jsonl" else load_records(path)
+    for record in islice(records, limit if limit > 0 else None):
+        report.checked_records += 1
         results = list(validator.validate(record, target_class=entity).results)
         if not results:
             continue
@@ -207,10 +225,17 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
             if len(issue.examples) < MAX_EXAMPLES_PER_ISSUE:
                 issue.examples.append(str(result.message))
 
+    if not report.checked_records:
+        # An empty output file means the map step produced nothing for this entity.
+        # That is a failure signal, never a clean pass.
+        report.skipped_reason = "no records in output (map step produced an empty file)"
+
     return report
 
 
-def render_report(reports: list[EntityReport], target_schema: Path, limit: int) -> str:
+def render_report(
+    reports: list[EntityReport], target_schema: Path, limit: int, examples: bool = True, strict: bool = False
+) -> str:
     """
     Render the aggregated findings as a plain-text report.
 
@@ -218,6 +243,9 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int) 
         reports: Per-entity validation outcomes.
         target_schema: Schema the output was validated against.
         limit: Per-entity record cap that was applied (``0`` means all).
+        examples: Include example messages under each finding. They can quote values
+            from the data, so leave them out of anything bound for a run log.
+        strict: Whether a finding fails the run; the report says which mode applied.
 
     Returns:
         The formatted report body.
@@ -229,7 +257,10 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int) 
     lines.append(f"Target schema: {target_schema}")
     lines.append(f"Record limit:  {limit if limit > 0 else 'none (all records)'}")
     lines.append("")
-    lines.append("This report is advisory and does not fail the pipeline.")
+    if strict:
+        lines.append("Strict mode: a record that does not conform fails the pipeline.")
+    else:
+        lines.append("This report is advisory and does not fail the pipeline.")
     lines.append("")
 
     total_checked = sum(r.checked_records for r in reports)
@@ -264,7 +295,7 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int) 
         lines.append(f"{report.entity}  ({report.path})")
         for issue in sorted(report.issues.values(), key=lambda i: i.count, reverse=True):
             lines.append(f"    {issue.count:>7}x  {issue.slot_path}  [{issue.constraint}: expected {issue.expected}]")
-            for example in issue.examples:
+            for example in issue.examples if examples else []:
                 lines.append(f"             e.g. {example}")
         lines.append("")
 
@@ -309,21 +340,27 @@ def entity_output_path(mapped_dir: Path, entity: str, prefix: str = "", postfix:
     return mapped_dir / f"{'-'.join(parts)}.{fmt}"
 
 
-def _emit(body: str, report_path: Path | None) -> None:
-    """Write the report to ``report_path``, or to stdout when no path is given."""
-    if report_path:
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(body)
-        print(f"Output validation report written to {report_path}")
-    # Always echo the report: it is aggregated, and the run log is where operators look.
-    print(body)
+def _emit(body: str, report_path: Path | None, log_body: str | None = None) -> None:
+    """
+    Write the report to ``report_path``, or to stdout when no path is given.
+
+    With a report path, ``log_body`` (default: ``body``) is also echoed to stdout,
+    because the run log is where operators look and the file may be out of reach.
+    """
+    if not report_path:
+        print(body)
+        return
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(body)
+    print(f"Output validation report written to {report_path}")
+    print(body if log_body is None else log_body)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Always returns 0 — this validation is advisory."""
+    """CLI entry point. Returns 1 only with ``--strict`` and output that does not conform."""
     parser = argparse.ArgumentParser(
         prog="validate_output",
-        description="Validate mapped output against the target schema (advisory; never fails).",
+        description="Validate mapped output against the target schema (advisory unless --strict).",
     )
     parser.add_argument("--target-schema", required=True, type=Path, help="Target schema to validate against")
     parser.add_argument("--mapped-dir", required=True, type=Path, help="Directory holding mapped output")
@@ -331,12 +368,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prefix", default="", help="Mapped output filename prefix")
     parser.add_argument("--postfix", default="", help="Mapped output filename postfix")
     parser.add_argument("--format", default="yaml", help="Mapped output format suffix (default: yaml)")
-    parser.add_argument("--report", type=Path, help="Write the report here (default: stdout)")
+    parser.add_argument("--report", type=Path, help="Write the report here and echo it, minus examples, to stdout")
     parser.add_argument(
         "--limit",
         type=int,
         default=0,
         help="Max records to check per entity (0 = all). Use to bound runtime on large datasets.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 1 when a record does not conform or an entity file could not be validated.",
     )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -363,12 +405,20 @@ def main(argv: list[str] | None = None) -> int:
         path = entity_output_path(args.mapped_dir, entity, args.prefix, args.postfix, args.format)
         try:
             reports.append(validate_file(entity, path, validator, limit=args.limit))
-        except Exception as exc:  # noqa: BLE001 - advisory: one bad file must not stop the report
+        except Exception as exc:  # noqa: BLE001 - one bad file must not stop the report
             failed = EntityReport(entity=entity, path=path)
             failed.skipped_reason = f"{type(exc).__name__}: {exc}"
+            failed.unvalidated = True
             reports.append(failed)
 
-    _emit(render_report(reports, args.target_schema, args.limit), args.report)
+    _emit(
+        render_report(reports, args.target_schema, args.limit, strict=args.strict),
+        args.report,
+        log_body=render_report(reports, args.target_schema, args.limit, examples=False, strict=args.strict),
+    )
+    # The report is already written, so a failed run still leaves the findings to read.
+    if args.strict and any(r.invalid_records or r.unvalidated for r in reports):
+        return 1
     return 0
 
 
