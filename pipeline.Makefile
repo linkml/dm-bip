@@ -574,7 +574,7 @@ check_map_input_files = $(call check_target_schema)$(call check_trans_spec_files
 _MAP_PRIMARY_FMT     := $(firstword $(DM_MAP_OUTPUT_TYPE))
 _MAP_ADDITIONAL_FMTS := $(wordlist 2,$(words $(DM_MAP_OUTPUT_TYPE)),$(DM_MAP_OUTPUT_TYPE))
 # Output validation needs structured records; validate the first such format emitted.
-_MAP_VALIDATE_FMT    := $(or $(firstword $(filter yaml yml json jsonl,$(DM_MAP_OUTPUT_TYPE))),$(_MAP_PRIMARY_FMT))
+_MAP_VALIDATE_FMT    := $(or $(firstword $(filter yaml json jsonl,$(DM_MAP_OUTPUT_TYPE))),$(_MAP_PRIMARY_FMT))
 
 # Build output basename: {prefix}-{entity}-{postfix} (omitting empty parts)
 _map_base = $(if $(DM_MAPPING_PREFIX),$(DM_MAPPING_PREFIX)-)$1$(if $(DM_MAPPING_POSTFIX),-$(DM_MAPPING_POSTFIX))

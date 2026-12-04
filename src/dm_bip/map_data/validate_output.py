@@ -200,7 +200,7 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
         report.skipped_reason = "file not found"
         return report
     if path.suffix not in STRUCTURED_SUFFIXES:
-        report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, json, or jsonl)"
+        report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, yml, json, or jsonl)"
         return report
 
     records = iter_jsonl_records(path) if path.suffix == ".jsonl" else load_records(path)
