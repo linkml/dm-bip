@@ -215,7 +215,10 @@ if [[ "${BDC_PULL_LATEST:-false}" == "true" ]]; then
     NETWORK_AVAILABLE=true
     echo "  Network available — pulling latest from cloned repos..."
     # Always pull the target schema repo
-    if [[ -d /app/NHLBI-BDC-DMC-HM/.git ]]; then
+    if [[ -d /app/NHLBI-BDC-DMC-HM/.git ]] && ! git -C /app/NHLBI-BDC-DMC-HM symbolic-ref -q HEAD > /dev/null; then
+      # The image pins the target schema to a commit; there is no branch to pull.
+      echo "  NHLBI-BDC-DMC-HM is pinned to $(git -C /app/NHLBI-BDC-DMC-HM rev-parse --short HEAD), not pulling"
+    elif [[ -d /app/NHLBI-BDC-DMC-HM/.git ]]; then
       echo "  Updating NHLBI-BDC-DMC-HM..."
       if ! timeout 30 git -C /app/NHLBI-BDC-DMC-HM pull --ff-only 2>&1; then
         echo "  WARNING: Failed to pull NHLBI-BDC-DMC-HM, continuing with build-time version"
@@ -405,9 +408,13 @@ echo "================================================================"
 # and run mapping in non-strict mode so all errors are logged in one pass.
 # In prod (BDC_PULL_LATEST=false/unset), strict mode is the default — mapping
 # fails on the first error. (TODO: rename BDC_PULL_LATEST to BDC_DEV_MODE)
+# Output validation follows the same rule: dev runs report every finding and
+# finish, prod runs fail when mapped output does not conform to the target schema.
 DM_MAP_STRICT_ARG=""
+DM_VALIDATE_OUTPUT_STRICT_ARG=""
 if [ "${BDC_PULL_LATEST:-false}" = "true" ]; then
   DM_MAP_STRICT_ARG="DM_MAP_STRICT=false"
+  DM_VALIDATE_OUTPUT_STRICT_ARG="DM_VALIDATE_OUTPUT_STRICT=false"
 fi
 
 # tsv is required by the hv_dataqc fan-in step, which reads mapped output by
@@ -430,7 +437,8 @@ make -j "$MAKE_JOBS" pipeline \
   DM_MAP_OUTPUT_TYPE="$DM_MAP_OUTPUT_TYPE" \
   DM_REPO_MANIFEST="/app/repo-manifest.yaml" \
   DM_MAP_PROFILE="$DM_MAP_PROFILE" \
-  $DM_MAP_STRICT_ARG
+  $DM_MAP_STRICT_ARG \
+  $DM_VALIDATE_OUTPUT_STRICT_ARG
 
 #------------------------------------------------------------------------------
 # 7. Pipeline Completion
