@@ -685,7 +685,7 @@ fi
 # Mapped-output profile (advisory: never changes overall_status)
 #------------------------------------------------------------------------------
 # An aggregate-only, disclosure-controlled summary of the mapped output, pooled
-# across consent groups. See dm_bip/map_data/profile_output.py.
+# across consent groups, written by linkml-data-synth.
 PROFILE_JSON="${TOP}/profile/${SCHEMA,,}_profile.json"
 PROFILE_STATUS="SKIPPED"
 
@@ -694,7 +694,7 @@ if [[ ${#MAPPED_DATA_DIRS[@]} -gt 0 ]]; then
   echo "================================================================"
   echo "Profiling mapped output across ${#MAPPED_DATA_DIRS[@]} consent-group mapped-data dirs"
   echo "================================================================"
-  if (cd "$(dirname "$0")/../.." && uv run python -m dm_bip.map_data.profile_output \
+  if (cd "$(dirname "$0")/../.." && uv run linkml-data-synth profile \
         --mapped-dir "${MAPPED_DATA_DIRS[@]}" \
         --study "$SCHEMA" \
         --output "$PROFILE_JSON"); then

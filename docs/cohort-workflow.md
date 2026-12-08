@@ -360,7 +360,9 @@ $HOME/DMC_COPDGene_<YYYYMMDD_HHMMSS>/
 across consent groups: per entity and concept, how many participants have it, how
 often each slot is filled, and how its values are distributed. It exists so
 consumers outside the enclave — synthetic data generation in particular — can
-match real harmonized data without access to it.
+match real harmonized data without access to it. It is written by
+[linkml-data-synth](https://github.com/tis-lab/linkml-data-synth), which also
+documents the format.
 
 Everything in it is aggregate and disclosure-controlled: values held by fewer than
 10 participants are folded into an `other` share, concepts with fewer than 10
@@ -381,7 +383,7 @@ The step is advisory: a failure is recorded in `run_manifest.yaml` and does not
 change `overall_status`. To run it by hand:
 
 ```bash
-uv run python -m dm_bip.map_data.profile_output \
+uv run linkml-data-synth profile \
   --mapped-dir <consent-group>/mapped-data [<consent-group>/mapped-data ...] \
   --study COPDGene \
   --output profile/copdgene_profile.json
