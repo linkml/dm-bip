@@ -713,6 +713,7 @@ dependencies = [
     { name = "gitpython" },
     { name = "httpx" },
     { name = "linkml" },
+    { name = "linkml-data-synth" },
     { name = "linkml-map" },
     { name = "pandas" },
     { name = "schema-automator" },
@@ -747,6 +748,7 @@ requires-dist = [
     { name = "gitpython", specifier = ">=3.1.44" },
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "linkml", specifier = ">=1.11.0" },
+    { name = "linkml-data-synth", specifier = ">=0.1.0rc2,<0.2" },
     { name = "linkml-map", specifier = "==0.6.2" },
     { name = "pandas", specifier = ">=2.2.3,<3" },
     { name = "schema-automator", specifier = "==0.5.7" },
@@ -1751,6 +1753,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b4/26/38e7340959cd4a87bfe5403cfcf5311d9fe2ff4382fa00e96008a1342760/linkml-1.11.1.tar.gz", hash = "sha256:2f6774e13628270cadaeecda3313db0437ecc15cd44ee35c6c2655dbe31c8524", size = 374853, upload-time = "2026-05-20T17:05:42.359Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1f/fb/3068f649cc436be915f51b2f5ac0656c83dc9bcc6d4f8940633e295042c0/linkml-1.11.1-py3-none-any.whl", hash = "sha256:d1bbb97a8b1ea4a99b145007875733a5e5e89b3acfe3e9d1e369fa4a582990ed", size = 483751, upload-time = "2026-05-20T17:05:38.663Z" },
+]
+
+[[package]]
+name = "linkml-data-synth"
+version = "0.1.0rc2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pandas" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/71/57/efa5d831df495dd9732e6960896305277015e449485bf031a28635ee31e6/linkml_data_synth-0.1.0rc2.tar.gz", hash = "sha256:58daec4fca56f0c1e3661efda410b7cfe5c65d175412203589a2649e1e4c77bd", size = 188544, upload-time = "2026-12-09T13:23:50.892Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4a/57/8deda1ad8a00c8c9cda8e355a9c1b711ee03f02b0a0273b58fed2103586f/linkml_data_synth-0.1.0rc2-py3-none-any.whl", hash = "sha256:dce546e7e87f6f578874d40a5b89f63f4e591c7bb30845777f539f97537b722a", size = 30067, upload-time = "2026-12-09T13:23:49.826Z" },
 ]
 
 [[package]]
