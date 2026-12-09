@@ -53,8 +53,11 @@ DM_MAP_STRICT ?= true
 # peak memory / OOM counters are logged. Off by default; zero cost when off.
 DM_MAP_PROFILE ?= false
 DM_VALIDATE_STRICT ?=
+# When true (default), mapped output that does not conform to the target schema fails
+# the pipeline. Set to false to get the report without failing the run.
+DM_VALIDATE_OUTPUT_STRICT ?= true
 # Max records checked per entity when validating mapped output against the target
-# schema (0 = all). Bound this on large datasets to keep the advisory report cheap.
+# schema (0 = all). Bound this on large datasets to keep the report cheap.
 DM_VALIDATE_OUTPUT_LIMIT ?= 0
 
 # --- Raw Data Preparation Variables ---
@@ -282,7 +285,7 @@ help::
 .DEFAULT_GOAL := pipeline
 
 .PHONY: pipeline
-# The advisory output-validation report is the endpoint when a target schema is
+# The output-validation report is the endpoint when a target schema is
 # configured; without one there is nothing to validate against, so mapping is the end.
 pipeline: $(if $(DM_MAP_TARGET_SCHEMA),$(OUTPUT_VALIDATE_REPORT),$(MAPPING_SUCCESS_SENTINEL))
 
@@ -696,9 +699,9 @@ $(MAPPING_OUTPUT_DIR)/.%_complete: $(MAP_TRANS_SPEC_FILES) $(SCHEMA_FILE) $(MAP_
 # transformation — nothing asserts the emitted records actually conform to it. This
 # step validates mapped output against the target schema and writes a report.
 #
-# ADVISORY ONLY: the report never fails the pipeline. `validate_output` always exits
-# 0, so mapped output that does not conform is reported, not blocked. Enforcement is
-# a separate decision to be made once the real failure profile is known.
+# In strict mode (default) a record that does not conform fails the pipeline, after
+# the report is written. With DM_VALIDATE_OUTPUT_STRICT=false the report is advisory
+# and `validate_output` always exits 0.
 #
 # Set DM_VALIDATE_OUTPUT_LIMIT to cap records checked per entity on large datasets.
 
@@ -715,6 +718,7 @@ $(OUTPUT_VALIDATE_REPORT): $(MAPPING_SUCCESS_SENTINEL) $(MAP_TARGET_SCHEMA_FILE)
 		--postfix="$(DM_MAPPING_POSTFIX)" \
 		--format $(_MAP_VALIDATE_FMT) \
 		--limit $(DM_VALIDATE_OUTPUT_LIMIT) \
+		$(if $(filter false,$(DM_VALIDATE_OUTPUT_STRICT)),,--strict) \
 		--report $@
 
 .PHONY: validate-output-clean
@@ -729,6 +733,7 @@ map-debug:
 	@echo "MAPPING_OUTPUT_DIR: $(MAPPING_OUTPUT_DIR)"
 	@echo "MAPPING_LOG_DIR: $(MAPPING_LOG_DIR)"
 	@echo "DM_MAP_STRICT: $(DM_MAP_STRICT)"
+	@echo "DM_VALIDATE_OUTPUT_STRICT: $(DM_VALIDATE_OUTPUT_STRICT)"
 	@echo "_ENTITIES: $(_ENTITIES)"
 
 .PHONY: map-clean

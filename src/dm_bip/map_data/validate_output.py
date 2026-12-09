@@ -1,13 +1,15 @@
 """
-Validate mapped output against the target schema and write an advisory report.
+Validate mapped output against the target schema and write a report.
 
 The map step hands ``linkml-map`` a ``--target-schema``, but that schema only shapes
 the transformation — nothing downstream asserts that the emitted records actually
 conform to it. This module closes that gap by validating the mapped output and
 summarizing what it finds.
 
-The report is advisory: this module always exits 0, so a failing report never breaks
-a pipeline run. Findings are aggregated by (entity, slot path, constraint) rather than
+With ``--strict`` a record that does not conform, or an entity file that could not be
+validated at all, makes this module exit 1 after the report is written, which fails
+the pipeline run. Without it the report is advisory and the exit code is always 0.
+Findings are aggregated by (entity, slot path, constraint) rather than
 listed per record, because a single systematic mismatch can affect every row and a
 per-record dump would be unreadable at real data volumes.
 """
@@ -58,6 +60,8 @@ class EntityReport:
     invalid_records: int = 0
     issues: dict[tuple[str, str, str], Issue] = field(default_factory=dict)
     skipped_reason: str = ""
+    # Set when the file exists but could not be validated (unreadable, unsupported format).
+    unvalidated: bool = False
 
     @property
     def is_clean(self) -> bool:
@@ -201,6 +205,7 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
         return report
     if path.suffix not in STRUCTURED_SUFFIXES:
         report.skipped_reason = f"unsupported format '{path.suffix}' (needs yaml, yml, json, or jsonl)"
+        report.unvalidated = True
         return report
 
     records = iter_jsonl_records(path) if path.suffix == ".jsonl" else load_records(path)
@@ -228,7 +233,9 @@ def validate_file(entity: str, path: Path, validator: Validator, limit: int = 0)
     return report
 
 
-def render_report(reports: list[EntityReport], target_schema: Path, limit: int, examples: bool = True) -> str:
+def render_report(
+    reports: list[EntityReport], target_schema: Path, limit: int, examples: bool = True, strict: bool = False
+) -> str:
     """
     Render the aggregated findings as a plain-text report.
 
@@ -238,6 +245,7 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int, 
         limit: Per-entity record cap that was applied (``0`` means all).
         examples: Include example messages under each finding. They can quote values
             from the data, so leave them out of anything bound for a run log.
+        strict: Whether a finding fails the run; the report says which mode applied.
 
     Returns:
         The formatted report body.
@@ -249,7 +257,10 @@ def render_report(reports: list[EntityReport], target_schema: Path, limit: int, 
     lines.append(f"Target schema: {target_schema}")
     lines.append(f"Record limit:  {limit if limit > 0 else 'none (all records)'}")
     lines.append("")
-    lines.append("This report is advisory and does not fail the pipeline.")
+    if strict:
+        lines.append("Strict mode: a record that does not conform fails the pipeline.")
+    else:
+        lines.append("This report is advisory and does not fail the pipeline.")
     lines.append("")
 
     total_checked = sum(r.checked_records for r in reports)
@@ -346,10 +357,10 @@ def _emit(body: str, report_path: Path | None, log_body: str | None = None) -> N
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry point. Always returns 0 — this validation is advisory."""
+    """CLI entry point. Returns 1 only with ``--strict`` and output that does not conform."""
     parser = argparse.ArgumentParser(
         prog="validate_output",
-        description="Validate mapped output against the target schema (advisory; never fails).",
+        description="Validate mapped output against the target schema (advisory unless --strict).",
     )
     parser.add_argument("--target-schema", required=True, type=Path, help="Target schema to validate against")
     parser.add_argument("--mapped-dir", required=True, type=Path, help="Directory holding mapped output")
@@ -363,6 +374,11 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=0,
         help="Max records to check per entity (0 = all). Use to bound runtime on large datasets.",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 1 when a record does not conform or an entity file could not be validated.",
     )
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
 
@@ -389,16 +405,20 @@ def main(argv: list[str] | None = None) -> int:
         path = entity_output_path(args.mapped_dir, entity, args.prefix, args.postfix, args.format)
         try:
             reports.append(validate_file(entity, path, validator, limit=args.limit))
-        except Exception as exc:  # noqa: BLE001 - advisory: one bad file must not stop the report
+        except Exception as exc:  # noqa: BLE001 - one bad file must not stop the report
             failed = EntityReport(entity=entity, path=path)
             failed.skipped_reason = f"{type(exc).__name__}: {exc}"
+            failed.unvalidated = True
             reports.append(failed)
 
     _emit(
-        render_report(reports, args.target_schema, args.limit),
+        render_report(reports, args.target_schema, args.limit, strict=args.strict),
         args.report,
-        log_body=render_report(reports, args.target_schema, args.limit, examples=False),
+        log_body=render_report(reports, args.target_schema, args.limit, examples=False, strict=args.strict),
     )
+    # The report is already written, so a failed run still leaves the findings to read.
+    if args.strict and any(r.invalid_records or r.unvalidated for r in reports):
+        return 1
     return 0
 
 

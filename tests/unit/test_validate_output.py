@@ -300,3 +300,37 @@ def test_main_reports_missing_entity_file(tmp_path):
     code, report = _run(tmp_path, schema, mapped, entity_list)
     assert code == 0
     assert "file not found" in report.read_text()
+
+
+def test_main_strict_fails_on_nonconforming_output(tmp_path):
+    """With --strict a record that does not conform exits 1, and the report is still written."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": 1001, "age": 3}])
+    code, report = _run(tmp_path, schema, mapped, entity_list, ["--strict"])
+    assert code == 1
+    body = report.read_text()
+    assert "1 invalid" in body
+    assert "Strict mode" in body
+
+
+def test_main_strict_passes_on_conforming_output(tmp_path):
+    """With --strict conforming output still exits 0."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": "1001", "age": 3}])
+    code, _ = _run(tmp_path, schema, mapped, entity_list, ["--strict"])
+    assert code == 0
+
+
+def test_main_strict_fails_when_output_cannot_be_validated(tmp_path):
+    """With --strict an entity file in a format that cannot be validated exits 1."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": "1"}])
+    (mapped / "Participant.tsv").write_text("id\n1\n")
+    code, _ = _run(tmp_path, schema, mapped, entity_list, ["--format", "tsv", "--strict"])
+    assert code == 1
+
+
+def test_main_strict_tolerates_an_entity_with_no_output(tmp_path):
+    """With --strict a listed entity that has no output file is reported, not failed."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": "1"}])
+    entity_list.write_text("Participant\nAbsent\n")
+    code, report = _run(tmp_path, schema, mapped, entity_list, ["--strict"])
+    assert code == 0
+    assert "file not found" in report.read_text()
