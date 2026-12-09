@@ -125,7 +125,7 @@ def test_read_entity_list_skips_blank_lines(tmp_path):
 
 def test_render_report_flags_invalid_records(tmp_path):
     """The report summarizes counts and lists aggregated findings."""
-    report = EntityReport(entity="Participant", path=tmp_path / "p.yaml", total_records=2, checked_records=2)
+    report = EntityReport(entity="Participant", path=tmp_path / "p.yaml", checked_records=2)
     report.invalid_records = 2
     report.issues[("$.id", "type", "string")] = Issue(
         slot_path="$.id", constraint="type", expected="string", count=2, examples=["1001 is not of type 'string'"]
@@ -139,7 +139,7 @@ def test_render_report_flags_invalid_records(tmp_path):
 
 def test_render_report_clean_run(tmp_path):
     """A clean run says so explicitly."""
-    report = EntityReport(entity="Participant", path=tmp_path / "p.yaml", total_records=1, checked_records=1)
+    report = EntityReport(entity="Participant", path=tmp_path / "p.yaml", checked_records=1)
     body = render_report([report], tmp_path / "schema.yaml", 0)
     assert "No conformance issues found." in body
     assert "[ok]" in body
@@ -215,6 +215,56 @@ def test_main_limit_caps_records_checked(tmp_path):
     body = report.read_text()
     assert "3 checked" in body
     assert "Record limit:  3" in body
+
+
+def test_main_jsonl_stops_reading_at_limit(tmp_path):
+    """JSONL is streamed, so nothing past the limit is read — not even a malformed line."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [])
+    (mapped / "Participant.jsonl").write_text('{"id": "1"}\n{"id": "2"}\nnot json\n')
+    code, report = _run(tmp_path, schema, mapped, entity_list, ["--format", "jsonl", "--limit", "2"])
+    assert code == 0
+    body = report.read_text()
+    assert "2 checked" in body
+    assert "[ok]" in body
+
+
+def test_main_flags_empty_jsonl_file(tmp_path):
+    """An empty JSONL file is surfaced as a problem, the same as any other format."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [])
+    (mapped / "Participant.jsonl").write_text("")
+    code, report = _run(tmp_path, schema, mapped, entity_list, ["--format", "jsonl"])
+    assert code == 0
+    assert "no records in output" in report.read_text()
+
+
+def test_main_counts_missing_required_per_slot(tmp_path):
+    """Records missing different required slots are separate findings, not one lump."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": "1", "status": "a"}, {"id": "2"}, {"id": "3"}])
+    schema.write_text(
+        SCHEMA
+        + """      status:
+        required: true
+      concept:
+        required: true
+"""
+    )
+    code, report = _run(tmp_path, schema, mapped, entity_list)
+    assert code == 0
+    body = report.read_text()
+    assert "3x  $  [required: expected concept]" in body
+    assert "2x  $  [required: expected status]" in body
+
+
+def test_main_echoes_report_without_examples(tmp_path, capsys):
+    """The run log gets the summary and counts; example messages, which quote data, stay in the file."""
+    schema, mapped, entity_list = _write_inputs(tmp_path, [{"id": 1001, "age": 3}])
+    code, report = _run(tmp_path, schema, mapped, entity_list)
+    assert code == 0
+    assert "e.g. 1001 is not of type 'string'" in report.read_text()
+    logged = capsys.readouterr().out
+    assert "1 invalid" in logged
+    assert "1x  $.id" in logged
+    assert "1001" not in logged
 
 
 def test_main_writes_report_when_schema_missing(tmp_path):
