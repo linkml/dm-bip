@@ -694,10 +694,14 @@ if [[ ${#MAPPED_DATA_DIRS[@]} -gt 0 ]]; then
   echo "================================================================"
   echo "Profiling mapped output across ${#MAPPED_DATA_DIRS[@]} consent-group mapped-data dirs"
   echo "================================================================"
+  profile_args=()
+  # Counts of groups too small to report go to the run log only, never the profile.
+  [[ "${DM_PROFILE_SHOW_HIDDEN:-false}" == "true" ]] && profile_args+=(--show-hidden)
   if (cd "$(dirname "$0")/../.." && uv run linkml-data-synth profile \
         --mapped-dir "${MAPPED_DATA_DIRS[@]}" \
         --study "$SCHEMA" \
-        --output "$PROFILE_JSON"); then
+        --output "$PROFILE_JSON" \
+        "${profile_args[@]}"); then
     PROFILE_STATUS="PASS"
   else
     PROFILE_STATUS="FAIL"

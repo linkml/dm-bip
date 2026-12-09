@@ -364,17 +364,17 @@ match real harmonized data without access to it. It is written by
 [linkml-data-synth](https://github.com/tis-lab/linkml-data-synth), which also
 documents the format.
 
-Everything in it is aggregate and disclosure-controlled: values held by fewer than
-10 participants are folded into an `other` share, concepts with fewer than 10
-participants get no statistics of their own, counts are rounded to the nearest 10,
+Everything in it is aggregate and disclosure-controlled. Nothing is reported about
+a concept or value held by 20 or fewer participants: a rare concept is absent, and
+a rare value is folded into an `other` share. Counts are rounded to the nearest 10,
 numeric slots report no minimum or maximum, and identifiers report only a fill
 rate.
 
-Small groups are not silently lost. A rare concept or value is still *named* when
-it is coded (a CURIE or an enum value), under `rare_groups` or `rare`, so a
-consumer can represent it; rare concepts are also described together when their
-pooled size reaches 10 participants. Naming one discloses that between 1 and 9
-participants have it, and nothing more. Free text and identifiers are never named.
+The profile therefore says nothing about small groups, not even that they exist.
+A consumer that wants them represented fills them in from public sources such as
+the transformation specs. To see how much the threshold hid, set
+`DM_PROFILE_SHOW_HIDDEN=true` in the app environment: the run log then gets a count
+of hidden groups per entity. Those counts are never written to the profile.
 
 These rules reduce disclosure risk but are not a formal guarantee — review a
 profile under the enclave's release policy before moving it.
