@@ -64,20 +64,13 @@ LABEL org.opencontainers.image.source=https://github.com/linkml/dm-bip
 # `git checkout <branch>` only needs the tip commit, no shared history.
 ARG BDC_PULL_LATEST=false
 ENV BDC_PULL_LATEST=${BDC_PULL_LATEST}
-# TEMPORARY: the target schema is pinned to a commit on NHLBI-BDC-DMC-HM#286 (nested
-# questionnaire answers, has_questionnaire) on every tier, because no release has it
-# yet. Move this back to `--branch <tag>` for release builds, and to the default
-# branch for dev builds, once a tag newer than v1.5.0 includes that change.
-ARG BDCHM_COMMIT=9eda49804d9296959634e25e5402ee70daa447fd
-RUN git init -q NHLBI-BDC-DMC-HM && \
-    git -C NHLBI-BDC-DMC-HM remote add origin https://github.com/RTIInternational/NHLBI-BDC-DMC-HM.git && \
-    git -C NHLBI-BDC-DMC-HM fetch -q --depth 1 origin ${BDCHM_COMMIT} && \
-    git -C NHLBI-BDC-DMC-HM checkout -q FETCH_HEAD
 RUN if [ "$BDC_PULL_LATEST" = "true" ]; then \
+      git clone --depth 1 https://github.com/RTIInternational/NHLBI-BDC-DMC-HM.git && \
       git clone --depth 1 https://github.com/amc-corey-cox/bdc-harmonized-variables.git && \
       git clone --depth 1 https://github.com/RTIInternational/NHLBI-BDC-DMC-HV.git NHLBI-BDC-DMC-HV-dataqc; \
     else \
-      git clone --depth 1 --branch 2026.03-2 https://github.com/amc-corey-cox/bdc-harmonized-variables.git && \
+      git clone --depth 1 --branch v1.6.0 https://github.com/RTIInternational/NHLBI-BDC-DMC-HM.git && \
+      git clone --depth 1 --branch 2026.12-1 https://github.com/amc-corey-cox/bdc-harmonized-variables.git && \
       git clone --depth 1 --branch main https://github.com/RTIInternational/NHLBI-BDC-DMC-HV.git NHLBI-BDC-DMC-HV-dataqc; \
     fi
 
