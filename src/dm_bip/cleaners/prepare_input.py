@@ -11,7 +11,9 @@ Processing steps for each file:
      column order and cleaning phv version suffixes
   4. Skip the redundant human-readable column names row
   5. Filter out empty rows and "Intentionally Blank" placeholders
-  6. Write the cleaned output as a standard TSV
+  6. For an all-consent (".MULTI.") table, keep only the rows of the consent
+     group being run
+  7. Write the cleaned output as a standard TSV
 
 File selection is driven by the mapping specification directory — only phenotype
 tables (pht IDs) referenced in the YAML transformation specs are processed.
@@ -42,6 +44,15 @@ import typer
 
 logger = logging.getLogger(__name__)
 
+# dbGaP splits phenotype tables by consent group, but ships Subject, Sample and
+# Pedigree tables as one all-consent ".MULTI." file, copied into every consent
+# group's download. This maps each such table the specs use to the column that
+# holds a row's consent group, so the table can be cut down to the group being run.
+MULTI_CONSENT_COLUMNS = {
+    "pht001440": "phv00098580",  # ARIC_Subject: CONSENT
+    "pht001447": "phv00098756",  # CHS_Subject: gencons
+}
+
 
 def get_required_phts(mapping_dir, verbose=False):
     """
@@ -60,7 +71,8 @@ def get_required_phts(mapping_dir, verbose=False):
     yaml_files = list(mapping_path.glob("*.yaml"))
     for yaml_file in yaml_files:
         with open(yaml_file, "r", encoding="utf-8") as f:
-            content = f.read()
+            # A pht named only in a commented-out line is not used by the spec
+            content = "".join(line for line in f if not line.lstrip().startswith("#"))
             matches = re.findall(r"(pht[0-9]+)", content)
             for match in matches:
                 phts.add(match)
@@ -115,6 +127,42 @@ def clean_dbgap_content(line_iterator, verbose=False):
             yield line
 
 
+def get_consent_code(source_path):
+    """
+    Return the consent group of a source directory, from its per-consent file names.
+
+    dbGaP names per-consent files like ``phs000280.v8.pht004063.v2.p1.c1.DERIVE13.HMB-IRB.txt.gz``.
+    Raises ValueError unless the directory's files agree on exactly one consent code.
+    """
+    codes = set()
+    for gz_file in Path(source_path).glob("*.txt.gz"):
+        match = re.search(r"\.c(\d+)\.", gz_file.name)
+        if match:
+            codes.add(match.group(1))
+    if len(codes) != 1:
+        found = ", ".join(sorted(codes)) or "none"
+        raise ValueError(f"expected one consent code in the file names of {source_path}, found: {found}")
+    return codes.pop()
+
+
+def filter_to_consent(cleaned_lines, consent_column, consent_code):
+    """
+    Keep the header and the rows of *cleaned_lines* whose consent column equals *consent_code*.
+
+    *cleaned_lines* is the output of clean_dbgap_content, so the first line is the header.
+    """
+    column_index = None
+    for line in cleaned_lines:
+        fields = line.rstrip("\n").split("\t")
+        if column_index is None:
+            if consent_column not in fields:
+                raise ValueError(f"consent column {consent_column} not in header")
+            column_index = fields.index(consent_column)
+            yield line
+        elif len(fields) > column_index and fields[column_index].strip() == consent_code:
+            yield line
+
+
 def main(
     source: Annotated[Path, typer.Option("--source", help="Directory containing raw .txt.gz files")],
     mapping: Annotated[Path, typer.Option("--mapping", help="Directory containing YAML mapping files")],
@@ -165,11 +213,24 @@ def main(
         logger.info(f"Standardizing: {gz_file.name} -> {final_tsv.name}")
 
         try:
+            consent_filter = None
+            if ".MULTI." in gz_file.name:
+                if pht_id not in MULTI_CONSENT_COLUMNS:
+                    raise ValueError(
+                        f"{pht_id} is an all-consent table with no entry in MULTI_CONSENT_COLUMNS; "
+                        "it cannot be limited to this consent group"
+                    )
+                consent_filter = (MULTI_CONSENT_COLUMNS[pht_id], get_consent_code(source_path))
+                logger.info(f"   Keeping rows where {consent_filter[0]} == {consent_filter[1]}")
+
             # Open gzipped file in text mode ('rt')
             with gzip.open(gz_file, "rt", encoding="utf-8", errors="ignore") as f_in:
                 with open(final_tsv, "w", encoding="utf-8") as f_out:
                     # Apply our cleaning generator to the stream
-                    for cleaned_line in clean_dbgap_content(f_in, verbose=verbose):
+                    cleaned = clean_dbgap_content(f_in, verbose=verbose)
+                    if consent_filter:
+                        cleaned = filter_to_consent(cleaned, *consent_filter)
+                    for cleaned_line in cleaned:
                         f_out.write(cleaned_line)
             processed_count += 1
         except Exception as e:
