@@ -11,7 +11,7 @@ dependencies = [
     "linkml>=1.11.0",
     "schema-automator==0.5.7",
     "linkml-map==0.6.2",
-    "linkml-data-synth>=0.1.0rc3,<0.2",
+    "linkml-data-synth>=0.1.0rc4,<0.2",
     "typer>=0.20.0,<1",
     "typing-extensions>=4.0,<5",
     "httpx>=0.27,<1",

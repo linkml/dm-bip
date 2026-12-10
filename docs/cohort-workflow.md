@@ -365,7 +365,8 @@ documents the format.
 
 Everything in it is aggregate and disclosure-controlled. Nothing is reported about
 a concept or value held by 20 or fewer participants: a rare concept is absent, and
-a rare value is folded into an `other` share. Counts are rounded to the nearest 10,
+a rare value is folded into an `other` share, and a slot filled or empty for that
+few is reported as never or always filled. Counts are rounded to the nearest 10,
 numeric slots report no minimum or maximum, and identifiers report only a fill
 rate.
 
