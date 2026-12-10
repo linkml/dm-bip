@@ -345,10 +345,47 @@ $HOME/DMC_COPDGene_<YYYYMMDD_HHMMSS>/
 │       ├── copdgene_comparison_report.md    # the QC report
 │       ├── copdgene_comparison_results.json
 │       └── manifest.json                    # inputs, git commits, step status
+├── profile/
+│   └── copdgene_profile.json                # aggregate-only profile of mapped output
 └── logs/
     ├── cohort-workflow.log                  # top-level driver log
     ├── COPDGene-c1/pipeline.log
     └── COPDGene-c2/pipeline.log
+```
+
+### Mapped-output profile
+
+`profile/<cohort>_profile.json` summarises the shape of the mapped output pooled
+across consent groups: per entity and concept, how many participants have it, how
+often each slot is filled, and how its values are distributed. It exists so
+consumers outside the enclave — synthetic data generation in particular — can
+match real harmonized data without access to it. It is written by
+[linkml-data-synth](https://github.com/tis-lab/linkml-data-synth), which also
+documents the format.
+
+Everything in it is aggregate and disclosure-controlled. Nothing is reported about
+a concept or value held by 20 or fewer participants: a rare concept is absent, and
+a rare value is folded into an `other` share. Counts are rounded to the nearest 10,
+numeric slots report no minimum or maximum, and identifiers report only a fill
+rate.
+
+The profile therefore says nothing about small groups, not even that they exist.
+A consumer that wants them represented fills them in from public sources such as
+the transformation specs. To see how much the threshold hid, set
+`DM_PROFILE_SHOW_HIDDEN=true` in the app environment: the run log then gets a count
+of hidden groups per entity. Those counts are never written to the profile.
+
+These rules reduce disclosure risk but are not a formal guarantee — review a
+profile under the enclave's release policy before moving it.
+
+The step is advisory: a failure is recorded in `run_manifest.yaml` and does not
+change `overall_status`. To run it by hand:
+
+```bash
+uv run linkml-data-synth profile \
+  --mapped-dir <consent-group>/mapped-data [<consent-group>/mapped-data ...] \
+  --study COPDGene \
+  --output profile/copdgene_profile.json
 ```
 
 ### While a consent group is running
