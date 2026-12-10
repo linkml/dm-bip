@@ -90,24 +90,23 @@ is not exposed by the CLI, so a failed `--hv-dataqc-branch` fetch is fatal.
 ### Output format (`DM_MAP_OUTPUT_TYPE`)
 
 `bdc-workflow.sh` runs the pipeline with `DM_MAP_OUTPUT_TYPE` defaulting to
-`tsv`, not the repo-wide default of `yaml`.
+`tsv jsonl`, not the repo-wide default of `yaml`.
 
-**This is a hard requirement of cohort mode, not a preference.** The hv_dataqc
+**`tsv` is a hard requirement of cohort mode, not a preference.** The hv_dataqc
 fan-in step reads mapped output by filename -- `Demography.tsv`, `Person.tsv`,
 `Visit.tsv`, `MeasurementObservation.tsv`, and so on (see
 `hv_dataqc/extract_harmonized/extract_harmonized_summaries.py` in the HV repo).
 Emit anything else and the compare step finds no input.
 
 The value is a space-separated list whose **first** entry is the primary format
-and the rest are written alongside it. To add a format without breaking
-hv_dataqc, keep `tsv` first:
+and the rest are written alongside it. `jsonl` is there for output validation,
+which needs structured records: it validates the first yaml, json or jsonl
+format in the list and skips every entity when there is none. The summary and
+counted findings are echoed to the run log; example messages, which can quote
+data values, stay in the report file.
 
-```bash
-DM_MAP_OUTPUT_TYPE="tsv jsonl"
-```
-
-Set it in the SBG app environment; it is not exposed as a CLI flag. Do not drop
-`tsv` from the list.
+To change the formats, set `DM_MAP_OUTPUT_TYPE` in the SBG app environment; it
+is not exposed as a CLI flag. Keep `tsv` first.
 
 ### Working directory
 

@@ -749,7 +749,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "linkml", specifier = ">=1.11.0" },
     { name = "linkml-data-synth", specifier = ">=0.1.0rc2,<0.2" },
-    { name = "linkml-map", specifier = "==0.6.1" },
+    { name = "linkml-map", specifier = "==0.6.2" },
     { name = "pandas", specifier = ">=2.2.3,<3" },
     { name = "schema-automator", specifier = "==0.5.7" },
     { name = "typer", specifier = ">=0.20.0,<1" },
@@ -1770,7 +1770,7 @@ wheels = [
 
 [[package]]
 name = "linkml-map"
-version = "0.6.1"
+version = "0.6.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asteval" },
@@ -1795,9 +1795,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "ucumvert" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d3/77/91df4e49f7dabd3d05b1bac87f4c84cbbd0255a2da81991e47ffedbbf26f/linkml_map-0.6.1.tar.gz", hash = "sha256:89df882f67782b44b5974c36d8f7730d5ae704c5f98878d489ae8bc1dcb2b02c", size = 722200, upload-time = "2026-11-30T21:52:53.826Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/80/00/d61c23a0c41c7eaad41439ff143be4287e0616d1e9caa53c0cd3c04da21d/linkml_map-0.6.2.tar.gz", hash = "sha256:165f83d25f902ce5f5db34c21da2aee30172dbee5984f4b88035a3df6da03648", size = 726269, upload-time = "2026-12-04T22:48:11.405Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/82/e1/730349b5ce3fdaddf64f7e0a508f88af9941e144cec41980c5a41f0e020b/linkml_map-0.6.1-py3-none-any.whl", hash = "sha256:4bf5f560f49814c317fdd427aabf9fe19b85ec38270aa0afa80bb26c2aaa3135", size = 167938, upload-time = "2026-11-30T21:52:52.191Z" },
+    { url = "https://files.pythonhosted.org/packages/60/86/6c949ee11e2b4fd4ac4288c0d7b1a30b78ed33180758ee70e166beb78ecb/linkml_map-0.6.2-py3-none-any.whl", hash = "sha256:5866c4778888e4abe6b4345695aa630c7e054f1600dab1afd593e96601400642", size = 168693, upload-time = "2026-12-04T22:48:10.236Z" },
 ]
 
 [[package]]
