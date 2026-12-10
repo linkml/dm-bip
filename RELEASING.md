@@ -129,6 +129,7 @@ images.sb.biodatacatalyst.nhlbi.nih.gov/<username>/dm-bip-prod/dm-bip-env
 | `cc-dm-bip-cohort-dev` (dev, cohort mode) | `dm-bip-docker-dev/dm-bip-env:latest` | every push to `docker-dev` |
 | `dmc-harmonization-multiconsent-app` (test, cohort mode) | `dm-bip-develop/dm-bip-env:latest` | every push to `docker-push-7bridges` |
 | `bdc-dm-bip-prod` (prod) | `dm-bip-prod/dm-bip-env:prod` | a non-rc `bdc-v*` tag is pushed |
+| `bdc-dm-bip-prod-cohort` (prod, cohort mode) | `dm-bip-prod/dm-bip-env:prod` | a non-rc `bdc-v*` tag is pushed |
 
 That is the current wiring, not a constraint -- any app can be pointed at any
 tier by editing its Docker Repository field.
@@ -147,20 +148,19 @@ probe the API, which is how a broken prod app went unnoticed for six weeks.
 | `dmc-harmonization-multiconsent-app` | `bdc-cohort-workflow.sh` | `Schema`, `ConsentGroups`, `DbgapCache`, `AllowFail`, `StrictConsentGroups`, `StrictHvDataqc`, `HvDataqcBranch`, `TransSpec`, `Jobs`, `ConsentParallelism` |
 | `cc-dm-bip-cohort-dev` | `bdc-cohort-workflow.sh` | same as `dmc-harmonization-multiconsent-app` |
 | `bdc-dm-bip-prod` | `bdc-workflow.sh` | `Schema`, `RawSource` |
+| `bdc-dm-bip-prod-cohort` | `bdc-cohort-workflow.sh` | same as `dmc-harmonization-multiconsent-app` |
 
 An app must declare every input the CLI may send it. In single-consent mode
 `submit --profile` posts `Profile` and `--trans-spec` posts `TransSpec`; an app
 without those inputs cannot accept them. `bdc-dm-bip-prod` declares neither, so
-prod currently runs single-consent harmonization with no trans-spec override and
-no diagnostics.
+single-consent runs on prod have no trans-spec override and no diagnostics.
 
-**There is no cohort-mode app on the prod tier.** Cohort mode -- every consent
-group in one task plus the `hv_dataqc` source-vs-harmonized fan-in -- exists
-only as `dmc-harmonization-multiconsent-app` on the test tier and
-`cc-dm-bip-cohort-dev` on the dev tier. Putting it in
-production means creating a prod app from that same definition with its Docker
-Repository pointed at `dm-bip-prod/dm-bip-env:prod`. No code change is required;
-`bdc-cohort-workflow.sh` ships in every image.
+**Cohort mode has an app on every tier.** Cohort mode -- every consent group in
+one task plus the `hv_dataqc` source-vs-harmonized fan-in -- runs as
+`cc-dm-bip-cohort-dev` on the dev tier, `dmc-harmonization-multiconsent-app` on
+the test tier and `bdc-dm-bip-prod-cohort` on the prod tier. The three share one
+definition and differ only in the image they pull; `bdc-cohort-workflow.sh`
+ships in every image.
 
 ### Strict mapping follows the image build, unless an app overrides it
 
@@ -179,8 +179,8 @@ property of the image** -- an app can override it in its environment, and
 non-strict as a side effect, which is easy to miss.
 
 No app currently sets it: none of `cc-dm-bip-test`,
-`dmc-harmonization-multiconsent-app`, or `bdc-dm-bip-prod` declares an
-`EnvVarRequirement`, so today every app runs on its image's build-time value.
+`dmc-harmonization-multiconsent-app`, `bdc-dm-bip-prod`, or
+`bdc-dm-bip-prod-cohort` declares an `EnvVarRequirement`, so today every app runs on its image's build-time value.
 
 `cc-dm-bip-cohort-dev` does declare an `EnvVarRequirement`, for a different
 setting: `DM_PROFILE_SHOW_HIDDEN=true`, which prints to the run log how many
