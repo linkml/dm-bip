@@ -861,6 +861,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#mapped-output-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mapped-output profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#while-a-consent-group-is-running" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1320,10 +1331,39 @@ hv_dataqc runs on the survivors. The report banner marks the run <code>PARTIAL</
 │       ├── copdgene_comparison_report.md    # the QC report
 │       ├── copdgene_comparison_results.json
 │       └── manifest.json                    # inputs, git commits, step status
+├── profile/
+│   └── copdgene_profile.json                # aggregate-only profile of mapped output
 └── logs/
     ├── cohort-workflow.log                  # top-level driver log
     ├── COPDGene-c1/pipeline.log
     └── COPDGene-c2/pipeline.log
+</code></pre></div>
+<h3 id="mapped-output-profile">Mapped-output profile<a class="headerlink" href="#mapped-output-profile" title="Permanent link">&para;</a></h3>
+<p><code>profile/&lt;cohort&gt;_profile.json</code> summarises the shape of the mapped output pooled
+across consent groups: per entity and concept, how many participants have it, how
+often each slot is filled, and how its values are distributed. It exists so
+consumers outside the enclave — synthetic data generation in particular — can
+match real harmonized data without access to it. It is written by
+<a href="https://github.com/tis-lab/linkml-data-synth">linkml-data-synth</a>, which also
+documents the format.</p>
+<p>Everything in it is aggregate and disclosure-controlled. Nothing is reported about
+a concept or value held by 20 or fewer participants: a rare concept is absent, and
+a rare value is folded into an <code>other</code> share. Counts are rounded to the nearest 10,
+numeric slots report no minimum or maximum, and identifiers report only a fill
+rate.</p>
+<p>The profile therefore says nothing about small groups, not even that they exist.
+A consumer that wants them represented fills them in from public sources such as
+the transformation specs. To see how much the threshold hid, set
+<code>DM_PROFILE_SHOW_HIDDEN=true</code> in the app environment: the run log then gets a count
+of hidden groups per entity. Those counts are never written to the profile.</p>
+<p>These rules reduce disclosure risk but are not a formal guarantee — review a
+profile under the enclave's release policy before moving it.</p>
+<p>The step is advisory: a failure is recorded in <code>run_manifest.yaml</code> and does not
+change <code>overall_status</code>. To run it by hand:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>linkml-data-synth<span class="w"> </span>profile<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--mapped-dir<span class="w"> </span>&lt;consent-group&gt;/mapped-data<span class="w"> </span><span class="o">[</span>&lt;consent-group&gt;/mapped-data<span class="w"> </span>...<span class="o">]</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--study<span class="w"> </span>COPDGene<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>profile/copdgene_profile.json
 </code></pre></div>
 <h3 id="while-a-consent-group-is-running">While a consent group is running<a class="headerlink" href="#while-a-consent-group-is-running" title="Permanent link">&para;</a></h3>
 <p><code>bdc-workflow.sh</code> writes to <code>$HOME</code>, which is redirected to
