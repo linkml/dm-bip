@@ -29,7 +29,7 @@ logger = logging.getLogger("dm_bip.seven_bridges")
 
 DEFAULT_STUDY_ROOT = "PilotParentStudies_NoDRS"
 DEFAULT_MANIFEST_PATH = Path("batch_tasks.csv")
-DEFAULT_THROTTLE_SECONDS = 60
+DEFAULT_THROTTLE_SECONDS = 10
 DEFAULT_LOG_DIR = Path("task_logs")
 
 
