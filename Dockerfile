@@ -70,8 +70,8 @@ RUN if [ "$BDC_PULL_LATEST" = "true" ]; then \
       git clone --depth 1 https://github.com/RTIInternational/NHLBI-BDC-DMC-HV.git NHLBI-BDC-DMC-HV-dataqc; \
     else \
       git clone --depth 1 --branch v1.6.0 https://github.com/RTIInternational/NHLBI-BDC-DMC-HM.git && \
-      git clone --depth 1 --branch 2026.12-1 https://github.com/amc-corey-cox/bdc-harmonized-variables.git && \
-      git clone --depth 1 --branch main https://github.com/RTIInternational/NHLBI-BDC-DMC-HV.git NHLBI-BDC-DMC-HV-dataqc; \
+      git clone --depth 1 --branch 2026.12-3 https://github.com/amc-corey-cox/bdc-harmonized-variables.git && \
+      git clone --depth 1 --branch v1.1.0 https://github.com/RTIInternational/NHLBI-BDC-DMC-HV.git NHLBI-BDC-DMC-HV-dataqc; \
     fi
 
 # Capture git metadata for cloned repos so Python never needs to shell out to git
